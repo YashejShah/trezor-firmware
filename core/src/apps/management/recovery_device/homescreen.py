@@ -66,7 +66,7 @@ async def recovery_process() -> Success:
 
 
 async def _continue_repeated_backup() -> None:
-    from trezor.enums import MessageType
+    from trezor.enums import BackupMethod, MessageType
 
     from apps.common import backup
     from apps.management.backup_device import perform_backup
@@ -84,7 +84,9 @@ async def _continue_repeated_backup() -> None:
         )
 
     try:
-        await perform_backup(is_repeated_backup=True)
+        await perform_backup(
+            backup_method=BackupMethod.Display, is_repeated_backup=True
+        )
     finally:
         backup.deactivate_repeated_backup()
 

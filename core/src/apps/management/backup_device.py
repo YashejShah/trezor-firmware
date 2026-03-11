@@ -6,10 +6,11 @@ from trezor.enums import BackupType
 if TYPE_CHECKING:
     from typing import Sequence
 
-    from trezor.messages import BackupDevice, Success
+    from trezor.messages import BackupDevice, BackupMethod, Success
 
 
 async def perform_backup(
+    backup_method: BackupMethod,
     is_repeated_backup: bool,
     group_threshold: int | None = None,
     groups: Sequence[tuple[int, int]] = (),
@@ -58,10 +59,12 @@ async def perform_backup(
         assert backup_types.is_slip39_backup_type(backup_type)
         extendable = backup_types.is_extendable_backup_type(backup_type)
         # Run the backup process directly.
-        await backup_slip39_custom(mnemonic_secret, group_threshold, groups, extendable)
+        await backup_slip39_custom(
+            backup_method, mnemonic_secret, group_threshold, groups, extendable
+        )
     else:
         # No parameters provided, allow the user to configure them on screen.
-        await backup_seed(backup_type, mnemonic_secret)
+        await backup_seed(backup_method, backup_type, mnemonic_secret)
 
     # If the backup was successful, clear the unfinished flag and show success.
 
@@ -105,6 +108,8 @@ async def backup_device(msg: BackupDevice) -> Success:
 
     # avoid failing backup process due to I/O-related errors
     with wire.context.continue_on_errors("Backup in progress"):
-        await perform_backup(is_repeated_backup, group_threshold, groups)
+        await perform_backup(
+            msg.backup_method, is_repeated_backup, group_threshold, groups
+        )
 
     return Success(message="Seed successfully backed up")
