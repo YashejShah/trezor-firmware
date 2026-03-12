@@ -5,11 +5,11 @@ from trezor import utils
 
 if utils.USE_THP:
     # Cache keys for THP
-    from .cache_thp_keys import *  # noqa F401, F403
+    from storage.cache_thp_keys import *  # noqa F401, F403
 
 else:
     # Cache keys for Codec
-    from .cache_codec_keys import *  # noqa F401, F403
+    from storage.cache_codec_keys import *  # noqa F401, F403
 
 
 # Keys that are valid across sessions
@@ -21,6 +21,8 @@ APP_COMMON_BUSY_DEADLINE_MS = const(3 | SESSIONLESS_FLAG)
 APP_MISC_COSI_NONCE = const(4 | SESSIONLESS_FLAG)
 APP_MISC_COSI_COMMITMENT = const(5 | SESSIONLESS_FLAG)
 APP_RECOVERY_REPEATED_BACKUP_UNLOCKED = const(6 | SESSIONLESS_FLAG)
+
+CACHE_ENCRYPTED_KEYS_SEEDLESS = (APP_COMMON_SEED_WITHOUT_PASSPHRASE,)
 
 
 if TYPE_CHECKING:
@@ -55,8 +57,11 @@ class DataCache:
         def get(self, key: int, default: T) -> bytes | T:  # noqa: F811
             ...
 
-    def get(self, key: int, default: T | None = None) -> bytes | T | None:  # noqa: F811
+    def check_key(self, key: int) -> None:
         utils.ensure(key < len(self.fields))
+
+    def get(self, key: int, default: T | None = None) -> bytes | T | None:  # noqa: F811
+        self.check_key(key)
         if self.data[key][0] != 1:
             return default
         return bytes(self.data[key][1:])
@@ -74,11 +79,11 @@ class DataCache:
             return int.from_bytes(encoded, "big")
 
     def is_set(self, key: int) -> bool:
-        utils.ensure(key < len(self.fields))
+        self.check_key(key)
         return self.data[key][0] == 1
 
     def set(self, key: int, value: AnyBytes) -> None:
-        utils.ensure(key < len(self.fields))
+        self.check_key(key)
         utils.ensure(len(value) <= self.fields[key])
         self.data[key][0] = 1
         self.data[key][1:] = value
@@ -101,7 +106,7 @@ class DataCache:
         self.set(key, encoded)
 
     def delete(self, key: int) -> None:
-        utils.ensure(key < len(self.fields))
+        self.check_key(key)
         # `arr[:]` allocates a slice to prevent memory fragmentation.
         self.data[key][:] = b"\x00"
 
@@ -110,11 +115,132 @@ class DataCache:
             self.delete(i)
 
     def _get_length(self, key: int) -> int:
-        utils.ensure(key < len(self.fields))
+        self.check_key(key)
         return self.fields[key]
 
 
-class SessionlessCache(DataCache):
+class EncryptableDataCache(DataCache):
+    """
+    A DataCache that supports encryption and decryption of its fields.
+    """
+
+    def __init__(self) -> None:
+        self.authentication_tag: bytes | None = None
+        self.nonce: bytes | None = None
+        super().__init__()
+
+    def encrypt(self) -> None:
+        from trezorcrypto import chacha20poly1305, random
+
+        if self.is_empty():
+            return
+
+        if self.nonce is not None or self.authentication_tag is not None:
+            # If nonce or authentication tag is already set, it means the cache is already encrypted.
+            # To prevent double encryption, we raise an error.
+            self.clear()  # Clear the cache to prevent usage of potentially corrupted data.
+            raise ValueError("Cache is already encrypted!")
+
+        encryption_key = self.get_cache_encryption_key()
+        nonce = random.bytes(12, True)
+        cipher = chacha20poly1305(encryption_key, nonce)
+        ciphertext = {}
+        for field in self.fields_to_encrypt():
+            value = self.get(field)
+            if value is not None:
+                ciphertext[field] = cipher.encrypt(value)
+        self.authentication_tag = cipher.finish()
+        self.nonce = nonce
+        for field, value in ciphertext.items():
+            self.set(field, value)
+
+    def decrypt(self) -> None:
+        import gc
+        from trezorcrypto import chacha20poly1305
+
+        if self.is_empty():
+            return
+        if self.nonce is None or self.authentication_tag is None:
+            # If nonce or authentication tag is missing, we cannot decrypt.
+            # Clear the cache to prevent usage of potentially corrupted data.
+            self.clear()
+            raise ValueError(
+                "Cache decryption failed: missing nonce or authentication tag!"
+            )
+
+        decryption_key = self.get_cache_encryption_key()
+        cipher = chacha20poly1305(decryption_key, self.nonce)
+        plaintext = {}
+        for field in self.fields_to_encrypt():
+            value = self.get(field)
+            if value is not None:
+                plaintext[field] = cipher.decrypt(value)
+        tag = cipher.finish()
+        if tag == self.authentication_tag:
+            for field, value in plaintext.items():
+                self.set(field, value)
+            self.nonce = None
+            self.authentication_tag = None
+            gc.collect()
+        else:
+            # If authentication fails, clear the cache to prevent usage of potentially
+            # corrupted data.
+            self.clear()
+            raise ValueError("Cache decryption failed: authentication tag mismatch!")
+
+    def fields_to_encrypt(self) -> Sequence[int]:
+        """
+        Returns a sequence of field indices that should be encrypted.
+        """
+        raise NotImplementedError("fields_to_encrypt must be implemented by subclasses")
+
+    def is_empty(self) -> bool:
+        """
+        Checks if the session has no data set for the fields to encrypt.
+        """
+        for field in self.fields_to_encrypt():
+            if self.get(field):
+                return False
+        return True
+
+    def get_session_id(self) -> bytes:
+        """
+        Returns the session ID for this cache, which is used for key derivation.
+        """
+        raise NotImplementedError("get_session_id must be implemented by subclasses")
+
+    def get_cache_encryption_key(self) -> bytes:
+        """
+        Returns the seed encryption key for a given session ID.
+        The key is derived from the device secret and the session ID.
+        """
+        from storage.device import get_device_secret
+
+        device_secret = get_device_secret()
+        label = b"Cache encryption key"
+        session_id = self.get_session_id()
+        return self.get_slip21_key([label, session_id], device_secret)
+
+    def clear(self) -> None:
+        import gc
+
+        super().clear()
+        self.nonce = None
+        self.authentication_tag = None
+        gc.collect()
+
+    def get_slip21_key(self, path: Sequence[bytes], seed: bytes) -> bytes:
+        from trezorcrypto import hmac
+
+        data = hmac(hmac.SHA512, b"Symmetric key seed", seed).digest()
+        for label in path:
+            h = hmac(hmac.SHA512, data[0:32], b"\x00")
+            h.update(label)
+            data = h.digest()
+        return data[32:64]
+
+
+class SessionlessCache(EncryptableDataCache):
     """
     A cache for values that are independent of both
     passphrase seed derivation and the active session.
@@ -161,3 +287,14 @@ class SessionlessCache(DataCache):
     def clear(self) -> None:
         for i in range(len(self.fields)):
             self.delete(i)
+
+    def _get_length(self, key: int) -> int:
+        return super()._get_length(key & ~SESSIONLESS_FLAG)
+
+    def fields_to_encrypt(self) -> Sequence[int]:
+        return CACHE_ENCRYPTED_KEYS_SEEDLESS
+
+    def get_session_id(self) -> bytes:
+        from storage.cache_codec import SESSION_ID_LENGTH
+
+        return bytes(SESSION_ID_LENGTH)

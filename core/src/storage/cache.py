@@ -1,9 +1,13 @@
 import builtins
 import gc
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Sequence
 
-from storage.cache_common import SESSIONLESS_FLAG, SessionlessCache
-from trezor import utils
+from storage.cache_common import (
+    SESSIONLESS_FLAG,
+    EncryptableDataCache,
+    SessionlessCache,
+)
+from trezor import log, utils
 
 if TYPE_CHECKING:
     from buffer_types import AnyBytes
@@ -77,3 +81,37 @@ homescreen_shown: object | None = None
 # Timestamp of last autolock activity.
 # Here to persist across main loop restart between workflows.
 autolock_last_touch: int | None = None
+
+
+def _get_caches_to_encrypt() -> Sequence[EncryptableDataCache]:
+    caches = _PROTOCOL_CACHE._SESSIONS + [_SESSIONLESS_CACHE]
+    if utils.USE_THP:
+        caches += cache_thp._CHANNELS
+    return caches
+
+
+def encrypt_cache() -> None:
+    """
+    Encrypts seeds in all the cached sessions and the sessionless cache.
+    """
+    log.debug(__name__, "Encrypting cache")
+    for cache in _get_caches_to_encrypt():
+        try:
+            # after `cache.encrypt()`, the cache is either encrypted or cleared,
+            # so we can be sure that no unencrypted seeds remain
+            cache.encrypt()
+        except ValueError as e:
+            log.error(__name__, "Cache encryption error: %s", e)
+
+
+def decrypt_cache() -> None:
+    """
+    Decrypts seeds in all the cached sessions and the sessionless cache.
+    """
+    log.debug(__name__, "Decrypting cache")
+    for cache in _get_caches_to_encrypt():
+        try:
+            # after `cache.decrypt()` , the cache is either decrypted or cleared
+            cache.decrypt()
+        except ValueError as e:
+            log.error(__name__, "Cache decryption error: %s", e)
