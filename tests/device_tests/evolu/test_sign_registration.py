@@ -38,7 +38,7 @@ def test_evolu_sign_request_t2t1(client: Client):
 
     with pytest.raises(
         TrezorFailure,
-        match="Optiga is not available",
+        match="UnexpectedMessage: Unexpected message",
     ):
         evolu.sign_registration_request(
             client.get_session(),
