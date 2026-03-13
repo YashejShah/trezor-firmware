@@ -122,13 +122,14 @@ async def rotate_index() -> None:
     from .common import ROTATION_INDEX_LIMIT
 
     rotation_index = get_delegated_identity_key_rotation_index() or 0
+
+    if rotation_index + 1 > ROTATION_INDEX_LIMIT:
+        raise DataError("Maximum rotation index reached")
+
     await confirm_action(
         "secure_sync",
         TR.suite_sync__header,
         TR.suite_sync__rotate_key,
     )
-
-    if rotation_index + 1 > ROTATION_INDEX_LIMIT:
-        raise DataError("Maximum rotation index reached")
 
     set_delegated_identity_key_rotation_index(rotation_index + 1)
