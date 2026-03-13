@@ -1,0 +1,197 @@
+[package]
+name = "unix"
+version = "0.0.0"
+edition = "2024"
+links = "unix"
+
+[build-dependencies]
+cbuild = { path = "../../cbuild" }
+
+[dependencies]
+trezor_lib = { path = "../../rust" }
+io = { path = "../../io" }
+sec = { path = "../../sec" }
+sys = { path = "../../sys" }
+models = { path = "../../models" }
+upymod = { path = "../../upymod" }
+
+[features]
+
+# --------------------------------------------------------------------------
+# Model features
+# --------------------------------------------------------------------------
+
+model_d001 = []
+model_d002 = []
+
+#TODO !@# ble, rtc, pvd
+
+model_t2t1 = [
+    "io/model_t2t1",
+    "mcu_stm32f4",
+    "backlight",
+    "touch",
+]
+
+model_t2b1 = [
+    "io/model_t2b1",
+    "mcu_stm32f4",
+    "button",
+    "consumption_mask",
+    "lockable_bootloader",
+    "secret",
+]
+
+model_t3b1 = [
+    "io/model_t3b1",
+    "mcu_stm32u58",
+    "button",
+    "consumption_mask",
+    "hash_processor",
+    "lockable_bootloader",
+    "secret",
+    "secure_aes",
+    "tamper",
+]
+
+model_t3t1 = [
+    "io/model_t3t1",
+    "mcu_stm32u58",
+    "backlight",
+    "haptic",
+    "hash_processor",
+    "lockable_bootloader",
+    "secret",
+    "secure_aes",
+    "tamper",
+    "touch",
+]
+
+model_t3w1 = [
+    "io/model_t3w1",
+    "mcu_stm32u5g",
+    "backlight",
+    "backup_ram",
+    "boot_ucb",
+    "button",
+    "haptic",
+    "hash_processor",
+    "iwdg",
+    "lockable_bootloader",
+    "power_manager",
+    "secret",
+    "suspend",
+    "tamper",
+    "telemetry",
+    "touch",
+]
+
+# --------------------------------------------------------------------------
+# Selectable features
+# --------------------------------------------------------------------------
+
+dbg_console = ["sys/dbg_console", "trezor_lib/dbg_console"]
+emulator = ["io/emulator", "upymod/emulator"]
+micropy_enable_source_line = ["upymod/enable_source_line"]
+frozen = ["upymod/frozen"]
+ui_performance_overlay = ["trezor_lib/ui_performance_overlay"]
+
+
+# --------------------------------------------------------------------------
+# Automatically derived features (do not enable from outside)
+# --------------------------------------------------------------------------
+
+default = [
+    "io/display",
+    "io/fancy_fatal_error",
+    "io/kernel_mode",
+    "io/secure_mode",
+    "io/usb_iface_wire",
+
+    "frozen", ## just for testing
+    "micropy_enable_source_line", ## just for testing
+    "dbg_console", ## just for testing
+
+    # TODO!@#: with_new_crates is only for transitional period, we will remove
+    # it once we will not build standalone trezor_lib anymore.
+    "trezor_lib/with_new_crates", # only for transitional period
+    "trezor_lib/with_upymod", # only for transitional period
+
+    "trezor_lib/crypto",
+    "trezor_lib/layout_bolt",
+    #"trezor_lib/layout_caesar",
+    #"trezor_lib/layout_delizia",
+    #"trezor_lib/layout_eckhart",
+    "trezor_lib/micropython",
+    "trezor_lib/protobuf",
+    "trezor_lib/ui",
+    #"trezor_lib/dma2d",
+    #"trezor_lib/framebuffer",
+    #"trezor_lib/display_mono",
+    "trezor_lib/display_rgb565",
+    #"trezor_lib/display_rgba8888",
+    #"trezor_lib/ui_debug",
+    #"trezor_lib/ui_debug_overlay",
+    "trezor_lib/ui_blurring",
+    #"trezor_lib/ui_image_buffer",
+    #"trezor_lib/ui_color_32bit",
+    #"trezor_lib/ui_overlay",
+    "trezor_lib/ui_empty_lock",
+    "trezor_lib/ui_jpeg",
+    #"trezor_lib/hw_jpeg_decoder",
+    #"trezor_lib/boot_ucb",
+    #"trezor_lib/bootloader",
+    #"trezor_lib/prodtest",
+    #"trezor_lib/button",
+    "trezor_lib/touch",
+    #"trezor_lib/clippy",
+    "trezor_lib/debug",
+    #"trezor_lib/debuglink",
+    #"trezor_lib/dev_keys",
+    #"trezor_lib/sbu",
+    #"trezor_lib/haptic",
+    "trezor_lib/sd_card",
+    #"trezor_lib/rgb_led",
+    #"trezor_lib/power_manager",
+    #"trezor_lib/pmic",
+    "trezor_lib/backlight",
+    "trezor_lib/usb",
+    #"trezor_lib/optiga",
+    #"trezor_lib/ble",
+    #"trezor_lib/nrf",
+    #"trezor_lib/smp",
+    #"trezor_lib/tropic",
+    #"trezor_lib/serial_number",
+    "trezor_lib/storage",
+    #"trezor_lib/telemetry",
+    "trezor_lib/translations",
+    #"trezor_lib/secmon_layout",
+    #"trezor_lib/app_loading",
+    #"trezor_lib/universal_fw",
+
+    "upymod/layout_bolt", # maybe it should be in rust crate
+    ]
+
+mcu_stm32f4 = ["io/mcu_stm32f4", "upymod/mcu_stm32f4", "mcu_stm32"]
+mcu_stm32u58 = ["io/mcu_stm32u58", "upymod/mcu_stm32u58", "mcu_stm32u5", "mcu_stm32"]
+mcu_stm32u5g = ["io/mcu_stm32u5g", "upymod/mcu_stm32u5g", "mcu_stm32u5", "mcu_stm32"]
+mcu_stm32u5 = ["sys/trustzone"]
+mcu_stm32 = []
+
+app_loading = ["upymod/app_loading"]
+backlight = ["io/backlight"]
+backup_ram = ["sec/backup_ram"]
+boot_ucb = ["sec/boot_ucb"]
+button = ["io/button"]
+consumption_mask = ["sec/consumption_mask"]
+haptic = ["io/haptic"]
+hash_processor = ["sec/hash_processor"]
+iwdg = ["sec/iwdg"]
+lockable_bootloader = ["models/lockable_bootloader"]
+power_manager = ["io/power_manager"]
+secret = ["sec/secret"]
+secure_aes = ["sec/secure_aes"]
+suspend = ["io/suspend"]
+tamper = ["sec/tamper"]
+telemetry = ["sec/telemetry"]
+touch = ["io/touch"]
